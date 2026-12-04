@@ -11,8 +11,16 @@ from app.security import get_current_admin
 
 router = APIRouter(prefix="/api/products", tags=["productos"])
 
+PRODUCT_NOT_FOUND_MESSAGE = (
+    "El producto buscado no se encuentra disponible en el catálogo"
+)
+NO_CATEGORIES_MESSAGE = (
+    "No hay categorias disponibles: debe crear una categoria primero."
+)
+
 
 def serialize_product(product: sqlite3.Row) -> dict[str, object]:
+    available = product["stock"] - product["reserved_stock"]
     return {
         "id": product["id"],
         "name": product["name"],
@@ -21,7 +29,8 @@ def serialize_product(product: sqlite3.Row) -> dict[str, object]:
         "brand": product["brand"],
         "price": product["price"],
         "socket": product["socket"],
-        "stock": product["stock"] - product["reserved_stock"],
+        "stock": available,
+        "estado": "disponible" if available > 0 else "agotado",
         "icon": product["icon"],
         "specs": json.loads(product["specs"]),
         "image": product["image"],
@@ -85,13 +94,16 @@ def list_products(
             [*values, page_size, offset],
         ).fetchall()
 
-    return {
+    result: dict[str, object] = {
         "items": [serialize_product(row) for row in rows],
         "page": page,
         "page_size": page_size,
         "total": total,
         "total_pages": (total + page_size - 1) // page_size,
     }
+    if total == 0 and (search or socket or brand):
+        result["message"] = PRODUCT_NOT_FOUND_MESSAGE
+    return result
 
 
 def product_filters() -> dict[str, list[str]]:
@@ -156,7 +168,10 @@ def get_product(product_id: int) -> dict[str, object]:
         ).fetchone()
 
     if product is None:
-        raise HTTPException(status_code=404, detail="Producto no encontrado.")
+        raise HTTPException(
+            status_code=404,
+            detail=PRODUCT_NOT_FOUND_MESSAGE,
+        )
     return serialize_product(product)
 
 
@@ -180,7 +195,17 @@ def save_product(
         ).fetchone()
 
         if category is None:
-            raise HTTPException(status_code=400, detail="Categoría no encontrada.")
+            has_categories = connection.execute(
+                "SELECT 1 FROM categories LIMIT 1"
+            ).fetchone()
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Categoría no encontrada."
+                    if has_categories
+                    else NO_CATEGORIES_MESSAGE
+                ),
+            )
 
         values = (
             name,

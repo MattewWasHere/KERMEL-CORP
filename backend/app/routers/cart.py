@@ -10,6 +10,8 @@ from app.security import get_current_user
 
 router = APIRouter(prefix="/api/cart", tags=["carrito"])
 
+EMPTY_CART_MESSAGE = "El carrito de compras está vacio"
+
 
 def get_user_id(user: dict[str, object]) -> int:
     return int(user["id"])
@@ -42,10 +44,13 @@ def get_cart(
         }
         for row in rows
     ]
-    return {
+    cart: dict[str, object] = {
         "items": items,
         "total": sum(item["subtotal"] for item in items),
     }
+    if not items:
+        cart["message"] = EMPTY_CART_MESSAGE
+    return cart
 
 
 def add_cart_item(
@@ -87,7 +92,16 @@ def add_cart_item(
                 detail="El producto no tiene unidades disponibles.",
             )
 
-        accepted_quantity = min(quantity, product["available"])
+        # REQ10: si lo solicitado supera el stock, el producto no se agrega
+        # y el carrito conserva su estado anterior.
+        if quantity > product["available"]:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "No hay unidades suficientes. Unidades máximas "
+                    f"permitidas: {product['available']}."
+                ),
+            )
 
         connection.execute(
             "INSERT OR IGNORE INTO carts (user_id, updated_at) VALUES (?, ?)",
@@ -100,23 +114,17 @@ def add_cart_item(
             ON CONFLICT(user_id, product_id)
             DO UPDATE SET quantity = excluded.quantity
             """,
-            (user_id, data.product_id, accepted_quantity),
+            (user_id, data.product_id, quantity),
         )
         connection.execute(
             "UPDATE carts SET updated_at = ? WHERE user_id = ?",
             (now, user_id),
         )
 
-    adjusted = accepted_quantity < quantity
     return {
-        "message": (
-            f"Cantidad ajustada a {accepted_quantity}, "
-            "el máximo disponible."
-            if adjusted
-            else "Producto agregado al carrito."
-        ),
-        "quantity": accepted_quantity,
-        "adjusted": adjusted,
+        "message": "Producto agregado al carrito.",
+        "quantity": quantity,
+        "adjusted": False,
     }
 
 
@@ -166,8 +174,8 @@ def update_cart_item(
     adjusted = accepted_quantity < data.quantity
     return {
         "message": (
-            f"Cantidad ajustada a {accepted_quantity}, "
-            "el máximo disponible."
+            "No hay unidades suficientes. Unidades máximas permitidas: "
+            f"{accepted_quantity}. La cantidad fue ajustada."
             if adjusted
             else "Cantidad actualizada."
         ),

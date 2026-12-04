@@ -67,5 +67,5 @@ PaymentMethod = Literal["efectivo_contra_entrega"]
 class CreateOrderRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    payment_method: PaymentMethod
+    payment_method: PaymentMethod = "efectivo_contra_entrega"
 

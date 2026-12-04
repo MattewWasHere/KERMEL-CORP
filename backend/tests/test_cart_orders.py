@@ -4,6 +4,7 @@ import pytest
 from fastapi import HTTPException
 
 from app import database
+from app import products_store
 from app.products_store import initialize_products
 from app.routers import cart, orders, products
 from app.schemas import (
@@ -17,6 +18,7 @@ from app.schemas import (
 @pytest.fixture
 def customer(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "kermel.db")
+    monkeypatch.setattr(products_store, "PRODUCTS_PATH", tmp_path / "no.json")
     database.initialize_database()
     initialize_products()
 
@@ -116,7 +118,7 @@ def test_catalog_pagination_handles_ten_thousand_products(customer):
     assert last_page["total_pages"] == 500
 
 
-def test_cart_quantity_is_adjusted_to_available_stock(customer):
+def test_cart_add_rejects_and_edit_adjusts_to_available_stock(customer):
     product_id = _product_id()
     with database.get_connection() as connection:
         connection.execute(
@@ -131,12 +133,17 @@ def test_cart_quantity_is_adjusted_to_available_stock(customer):
             (customer["id"], product_id, 10),
         )
 
-    added = cart.add_cart_item(
-        CartItemAdd(product_id=product_id, quantity=5),
-        customer,
-    )
-    assert added["quantity"] == 12
-    assert added["adjusted"] is True
+    # REQ10: si lo solicitado supera el stock, no se agrega y el carrito
+    # conserva su estado anterior.
+    with pytest.raises(HTTPException) as rejected:
+        cart.add_cart_item(
+            CartItemAdd(product_id=product_id, quantity=5),
+            customer,
+        )
+    assert rejected.value.status_code == 409
+    assert "No hay unidades suficientes" in rejected.value.detail
+
+    # REQ11: al editar, la cantidad se ajusta al máximo disponible.
 
     updated = cart.update_cart_item(
         product_id,
@@ -157,7 +164,7 @@ def test_cart_quantity_is_adjusted_to_available_stock(customer):
     assert row["quantity"] == 12
 
 
-def test_cash_on_delivery_is_confirmed_only_with_delivery(customer):
+def test_cash_on_delivery_is_paid_when_order_is_delivered(customer):
     product_id = _product_id()
     with database.get_connection() as connection:
         connection.execute(
@@ -193,15 +200,11 @@ def test_cash_on_delivery_is_confirmed_only_with_delivery(customer):
     )
     assert shipped["payment_status"] == "pendiente"
 
-    with pytest.raises(HTTPException) as error:
-        orders.update_order_status(
-            order_id,
-            OrderStatusChange(estado="Entregado"),
-            {},
-        )
-    assert error.value.status_code == 409
-
-    delivered = orders.confirm_delivery_and_cash(order_id, {})
+    delivered = orders.update_order_status(
+        order_id,
+        OrderStatusChange(estado="Entregado"),
+        {},
+    )
     assert delivered["estado"] == "Entregado"
     assert delivered["payment_status"] == "pagado"
     assert delivered["paid_at"]

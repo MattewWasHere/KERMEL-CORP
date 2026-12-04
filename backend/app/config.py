@@ -7,6 +7,11 @@ COOKIE_SECURE = os.getenv(
     "false",
 ).lower() == "true"
 
+# Revisión automática del sistema (SRS 3.2): cada 5 minutos por defecto.
+HEALTHCHECK_INTERVAL_SECONDS = float(
+    os.getenv("KERMEL_HEALTHCHECK_SECONDS", "300")
+)
+
 FRONTEND_DIRECTORY = Path(__file__).resolve().parents[2] / "frontend"
 
 DEFAULT_ORIGINS = (

@@ -10,6 +10,8 @@ from app.security import get_current_admin
 
 router = APIRouter(prefix="/api/categories", tags=["categorías"])
 
+DUPLICATE_CATEGORY_MESSAGE = "Ya existe una categoria registrada con ese nombre"
+
 
 def list_categories() -> list[dict[str, object]]:
     with database.get_connection() as connection:
@@ -44,7 +46,7 @@ def create_category(
     except sqlite3.IntegrityError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Ya existe una categoría con ese nombre.",
+            detail=DUPLICATE_CATEGORY_MESSAGE,
         ) from error
 
     return dict(row)
@@ -87,7 +89,7 @@ def update_category(
     except sqlite3.IntegrityError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Ya existe una categoría con ese nombre.",
+            detail=DUPLICATE_CATEGORY_MESSAGE,
         ) from error
 
     return dict(row)

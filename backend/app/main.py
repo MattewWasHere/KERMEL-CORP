@@ -1,17 +1,22 @@
+import asyncio
+import contextlib
+import logging
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 import sys
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.config import ALLOWED_ORIGINS
+from app.config import ALLOWED_ORIGINS, HEALTHCHECK_INTERVAL_SECONDS
 from app import database
 from app.database import initialize_database
 from app.products_store import initialize_products
@@ -23,13 +28,49 @@ from app.routers.orders import router as orders_router
 from app.routers.products import router as products_router
 
 
+logger = logging.getLogger("kermel.health")
+
+
+def check_database() -> None:
+    with database.get_connection() as connection:
+        connection.execute("SELECT 1").fetchone()
+
+
+async def run_health_monitor(
+    interval_seconds: float,
+    check: Callable[[], None] = check_database,
+) -> None:
+    """Revisión automática periódica del sistema (SRS 3.2).
+
+    Registra en el log cada falla detectada para que el equipo pueda
+    enterarse y seguir el protocolo de atención.
+    """
+    while True:
+        try:
+            await asyncio.to_thread(check)
+            logger.info("Revisión automática: el sistema funciona con normalidad.")
+        except Exception as error:
+            logger.error("Revisión automática: falla detectada: %s", error)
+        await asyncio.sleep(interval_seconds)
+
+
 class AppLifespan:
+    def __init__(self) -> None:
+        self.monitor: asyncio.Task | None = None
+
     async def __aenter__(self):
         initialize_database()
         initialize_products()
+        self.monitor = asyncio.create_task(
+            run_health_monitor(HEALTHCHECK_INTERVAL_SECONDS)
+        )
         return None
 
     async def __aexit__(self, error_type, error, traceback):
+        if self.monitor is not None:
+            self.monitor.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self.monitor
         return False
 
 
@@ -57,6 +98,30 @@ app.add_middleware(
     allow_headers=["Content-Type"],
     allow_credentials=True,
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(
+    _: Request,
+    error: RequestValidationError,
+) -> JSONResponse:
+    problems = [
+        {
+            "campo": ".".join(str(part) for part in item["loc"][1:])
+            or str(item["loc"][-1]),
+            "motivo": item["msg"],
+        }
+        for item in error.errors()
+        if item.get("loc")
+    ]
+    fields = ", ".join(dict.fromkeys(item["campo"] for item in problems))
+    message = "Los datos ingresados son inválidos o están incompletos."
+    if fields:
+        message += f" Revisa: {fields}."
+    return JSONResponse(
+        status_code=422,
+        content={"detail": message, "errors": problems},
+    )
 
 
 def custom_docs() -> HTMLResponse:
@@ -87,8 +152,7 @@ def api_info() -> dict[str, str]:
 
 def health_check() -> dict[str, str]:
     try:
-        with database.get_connection() as connection:
-            connection.execute("SELECT 1").fetchone()
+        check_database()
     except sqlite3.Error as error:
         raise HTTPException(
             status_code=503,

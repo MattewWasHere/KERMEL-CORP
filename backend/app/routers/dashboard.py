@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends
+import sqlite3
+
+from fastapi import APIRouter, Depends, HTTPException
 
 from app import database
 from app.security import get_current_admin
@@ -12,6 +14,16 @@ router = APIRouter(
 
 
 def inventory_dashboard() -> dict[str, object]:
+    try:
+        return _read_inventory()
+    except sqlite3.Error as error:
+        raise HTTPException(
+            status_code=503,
+            detail="No fue posible leer los datos de productos.",
+        ) from error
+
+
+def _read_inventory() -> dict[str, object]:
     with database.get_connection() as connection:
         summary = connection.execute(
             """
