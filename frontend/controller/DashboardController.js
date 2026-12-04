@@ -13,8 +13,21 @@
   })[character]);
   const nextStatus = {
     Pendiente: "Confirmado",
-    Confirmado: "Enviado"
+    Confirmado: "Enviado",
+    Enviado: "Entregado"
   };
+  const NO_CATEGORIES_MESSAGE = "No hay categorias disponibles: debe crear una categoria primero.";
+  const emptyInventory = {
+    total_productos: 0,
+    total_categorias: 0,
+    unidades_totales: 0,
+    unidades_disponibles: 0,
+    valor_inventario: 0,
+    productos_agotados: 0,
+    stock_por_categoria: [],
+    productos_por_categoria: []
+  };
+  let inventoryFailed = false;
   let products = [];
   let categories = [];
   let orders = [];
@@ -26,6 +39,12 @@
     const element = byId(id);
     element.textContent = message;
     element.className = `feedback ${type}`.trim();
+  }
+
+  function showDashboardAlert(message) {
+    const alert = byId("dashboardAlert");
+    alert.textContent = message;
+    alert.hidden = !message;
   }
 
   function connection(state, message) {
@@ -155,14 +174,15 @@
         <td>${escapeHtml(product.name)}</td><td>${escapeHtml(product.category)}</td>
         <td>${escapeHtml(product.brand)}</td><td>${currency(product.price)}</td>
         <td>${product.stock_total}</td><td>${product.reserved_stock}</td><td>${product.stock}</td>
-        <td class="action-cell"><button type="button" data-edit-product="${product.id}">Editar</button><button type="button" class="danger-button" data-delete-product="${product.id}">Desactivar</button></td>
-      </tr>`).join("") : `<tr><td colspan="8" class="empty-state">${products.length ? "No hay productos que coincidan con la búsqueda." : "No hay productos activos."}</td></tr>`;
+        <td class="action-cell"><button type="button" data-edit-product="${product.id}">Editar</button><button type="button" class="danger-button" data-delete-product="${product.id}">Eliminar</button></td>
+      </tr>`).join("") : `<tr><td colspan="8" class="empty-state">${products.length ? "No hay productos que coincidan con la búsqueda." : "No hay productos registrados en el catálogo."}</td></tr>`;
   }
 
   function renderCategories() {
     const options = '<option value="">Selecciona una categoría</option>' +
       categories.map(category => `<option value="${category.id}">${escapeHtml(category.name)}</option>`).join("");
     productForm.elements.category_id.innerHTML = options;
+    byId("noCategoriesNotice").hidden = categories.length > 0;
     byId("categoriesList").innerHTML = categories.length ? categories.map(category => `
       <div class="category-row"><div><strong>${escapeHtml(category.name)}</strong><p>${escapeHtml(category.description || "Sin descripción")}</p></div><button type="button" data-edit-category="${category.id}">Editar</button></div>
     `).join("") : '<p class="empty-state">No hay categorías.</p>';
@@ -180,11 +200,10 @@
           <div class="action-cell">
           <button type="button" data-order-details="${order.id}">Detalle</button>
           ${advance ? `<button type="button" data-advance-order="${order.id}" data-next-status="${advance}">Marcar ${advance}</button>` : ""}
-          ${order.estado === "Enviado" && order.payment_status === "pendiente" ? `<button type="button" data-deliver-order="${order.id}">Confirmar entrega y efectivo</button>` : ""}
           ${order.estado === "Pendiente" ? `<button type="button" class="danger-button" data-cancel-order="${order.id}">Cancelar</button>` : ""}
         </div></td>
       </tr>`;
-    }).join("") : '<tr><td colspan="6" class="empty-state">Aún no hay pedidos.</td></tr>';
+    }).join("") : '<tr><td colspan="6" class="empty-state">No existen pedidos registrados para modificar.</td></tr>';
   }
 
   async function loadProducts() {
@@ -198,7 +217,17 @@
   }
 
   async function loadInventory() {
-    renderInventory(await api.request("/admin/dashboard/inventory"));
+    try {
+      renderInventory(await api.request("/admin/dashboard/inventory"));
+      inventoryFailed = false;
+      showDashboardAlert("");
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) throw error;
+      inventoryFailed = true;
+      renderInventory(emptyInventory);
+      showDashboardAlert(error.message || "No fue posible leer los datos de productos.");
+      connection("error", "Datos no disponibles");
+    }
   }
 
   async function loadRecentOrders() {
@@ -236,7 +265,7 @@
 
   async function refreshAll() {
     await Promise.all([loadInventory(), loadProducts(), loadCategories(), loadRecentOrders()]);
-    connection("activo", "Conectado");
+    if (!inventoryFailed) connection("activo", "Conectado");
   }
 
   async function pollOrders() {
@@ -252,7 +281,7 @@
         orders = orders.slice(0, 100);
         renderOrders();
       }
-      connection("activo", "Conectado");
+      if (!inventoryFailed) connection("activo", "Conectado");
     } catch (error) {
       connection("error", error.message);
     } finally {
@@ -286,6 +315,11 @@
 
   async function saveProduct(event) {
     event.preventDefault();
+    if (!categories.length) {
+      feedback("productMessage", NO_CATEGORIES_MESSAGE, "error");
+      byId("noCategoriesNotice").hidden = false;
+      return;
+    }
     if (!validateForm(productForm, "productMessage")) return;
     const values = new FormData(productForm);
     const productId = values.get("product_id");
@@ -315,10 +349,10 @@
   }
 
   async function deleteProduct(productId) {
-    if (!window.confirm("¿Deseas desactivar este producto?")) return;
+    if (!window.confirm("¿Deseas eliminar este producto del catálogo?")) return;
     try {
       await api.request(`/products/${productId}`, { method: "DELETE" });
-      feedback("productMessage", "Producto desactivado.", "success");
+      feedback("productMessage", "Producto eliminado del catálogo.", "success");
       await Promise.all([loadProducts(), loadInventory()]);
     } catch (error) {
       feedback("productMessage", error.message, "error");
@@ -353,6 +387,14 @@
   }
 
   async function changeOrderStatus(orderId, status) {
+    const current = orders.find(order => order.id === Number(orderId));
+    if (
+      status === "Entregado"
+      && current?.payment_status === "pendiente"
+      && !window.confirm(`Confirma que entregaste el pedido #${orderId} y recibiste el efectivo.`)
+    ) {
+      return;
+    }
     try {
       const updated = await api.request(`/pedidos/${orderId}/estado`, {
         method: "PATCH",
@@ -376,32 +418,6 @@
       renderOrders();
       feedback("orderMessage", `Pedido #${orderId} cancelado.`, "success");
       await loadInventory();
-    } catch (error) {
-      feedback("orderMessage", error.message, "error");
-    }
-  }
-
-  async function confirmDeliveryAndCash(orderId) {
-    if (
-      !window.confirm(
-        `Confirma que recibiste el efectivo y entregaste el pedido #${orderId}.`,
-      )
-    ) {
-      return;
-    }
-
-    try {
-      const updated = await api.request(
-        `/pedidos/${orderId}/entregar-y-cobrar`,
-        { method: "POST" },
-      );
-      orders = orders.map((order) => order.id === updated.id ? updated : order);
-      renderOrders();
-      feedback(
-        "orderMessage",
-        `Pedido #${orderId}: entrega y pago confirmados.`,
-        "success",
-      );
     } catch (error) {
       feedback("orderMessage", error.message, "error");
     }
@@ -438,6 +454,12 @@
       : "Activar modo oscuro";
   });
   byId("btnCerrarSesion").addEventListener("click", logout);
+  byId("helpButton").addEventListener("click", () => byId("helpDialog").showModal());
+  byId("closeHelpDialog").addEventListener("click", () => byId("helpDialog").close());
+  byId("goCreateCategory").addEventListener("click", () => {
+    categoryForm.scrollIntoView({ behavior: "smooth", block: "center" });
+    categoryForm.elements.name.focus();
+  });
   byId("productsTable").addEventListener("click", event => {
     const edit = event.target.closest("[data-edit-product]");
     const remove = event.target.closest("[data-delete-product]");
@@ -462,11 +484,9 @@
     const details = event.target.closest("[data-order-details]");
     const advance = event.target.closest("[data-advance-order]");
     const cancel = event.target.closest("[data-cancel-order]");
-    const deliver = event.target.closest("[data-deliver-order]");
     if (details) showOrderDetails(details.dataset.orderDetails);
     if (advance) changeOrderStatus(advance.dataset.advanceOrder, advance.dataset.nextStatus);
     if (cancel) cancelOrder(cancel.dataset.cancelOrder);
-    if (deliver) confirmDeliveryAndCash(deliver.dataset.deliverOrder);
   });
   document.querySelectorAll("aside a").forEach(link => link.addEventListener("click", () => {
     document.querySelectorAll("aside a").forEach(item => item.classList.remove("activo"));

@@ -34,11 +34,87 @@
   let currentPage = 1;
   const pageSize = 20;
   let totalPages = 0;
+  let currentUser = null;
+  const NOT_FOUND_MESSAGE = "El producto buscado no se encuentra disponible en el catálogo";
+  const EMPTY_CART_MESSAGE = "El carrito de compras está vacio";
+  const NO_ORDERS_MESSAGE = "No tienes pedidos registrados en tu historial";
+  const paymentMethodLabels = { efectivo_contra_entrega: "Efectivo contra entrega" };
+  const paymentStatusLabels = {
+    pendiente: "Pago pendiente",
+    pagado: "Pagado",
+    no_registrado: "Pago no registrado",
+  };
 
   function setMessage(id, text, type = "") {
     const element = byId(id);
     element.textContent = text;
     element.className = `store-message ${type}`.trim();
+  }
+
+  function updateSection() {
+    let name = "Catálogo";
+    if (byId("productDialog").open) name = "Detalle del producto";
+    else if (byId("accountDialog").open) name = "Mi cuenta";
+    else if (byId("helpDialog").open) name = "Ayuda";
+    else if (!byId("shoppingPanel").hidden) {
+      name = byId("cartPanel").hidden ? "Mis pedidos" : "Carrito";
+    }
+    byId("currentSection").textContent = name;
+  }
+
+  function goToCatalog() {
+    byId("shoppingPanel").hidden = true;
+    byId("accountPanelToggle").setAttribute("aria-expanded", "false");
+    updateSection();
+    byId("catalogo").scrollIntoView({ behavior: "smooth" });
+  }
+
+  async function showProductDetail(productId) {
+    try {
+      const product = await api.request(`/products/${productId}`);
+      const available = product.stock > 0;
+      const image = safeImageUrl(product.image);
+      byId("productDetail").innerHTML = `
+        <div class="detail-layout">
+          <div class="product-icon">${
+            image
+              ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(product.name)}" />`
+              : escapeHtml(product.icon || "📦")
+          }</div>
+          <div class="detail-info">
+            <p class="product-meta">${escapeHtml(product.category)} · ${escapeHtml(product.brand)}</p>
+            <h3>${escapeHtml(product.name)}</h3>
+            <p class="product-price">${currency(product.price)}</p>
+            <p class="detail-status ${available ? "" : "stock-unavailable"}">${
+              available ? `Disponible · ${product.stock} unidades` : "Agotado"
+            }</p>
+            ${product.socket ? `<p class="product-meta">Socket ${escapeHtml(product.socket)}</p>` : ""}
+            <ul class="product-specs">${(product.specs || []).map((spec) => `<li>${escapeHtml(spec)}</li>`).join("")}</ul>
+            ${available ? `<div class="detail-buy">
+              <label class="product-quantity">Cantidad
+                <input type="number" min="1" max="${product.stock}" value="1" data-detail-quantity aria-label="Cantidad de ${escapeHtml(product.name)}" />
+              </label>
+              <button type="button" data-detail-add="${product.id}">Agregar al carrito</button>
+            </div>` : ""}
+          </div>
+        </div>`;
+      setMessage("productDialogMessage", "");
+      byId("productDialog").showModal();
+      updateSection();
+    } catch (error) {
+      setMessage("storeMessage", error.message, "error");
+      loadProducts();
+    }
+  }
+
+  function showAccount() {
+    if (!currentUser) return;
+    byId("accountDetails").innerHTML = `
+      <div><dt>Nombre</dt><dd>${escapeHtml(currentUser.username)}</dd></div>
+      <div><dt>Correo electrónico</dt><dd>${escapeHtml(currentUser.email)}</dd></div>
+      <div><dt>Tipo de cuenta</dt><dd>Cliente</dd></div>`;
+    byId("accountDialog").showModal();
+    updateSection();
   }
 
   async function loadProductFilters() {
@@ -64,7 +140,7 @@
         window.location.replace("Dashboard.html");
         return false;
       }
-      byId("welcome").textContent = `Hola, ${user.username}`;
+      currentUser = user;
       return true;
     } catch (error) {
       if (error.status === 401) window.location.replace("index.html");
@@ -100,6 +176,9 @@
     params.set("page", String(currentPage));
     params.set("page_size", String(pageSize));
     const query = params.toString();
+    const hasFilters = Boolean(
+      search || selectedCategoryId || brand || socket || minPrice || maxPrice,
+    );
     try {
       const result = await api.request(`/products${query ? `?${query}` : ""}`);
       const products = result.items;
@@ -133,6 +212,7 @@
           <ul class="product-specs">${(product.specs || []).map((spec) => `<li>${escapeHtml(spec)}</li>`).join("")}</ul>
           <p class="product-meta">${product.socket ? `Socket ${escapeHtml(product.socket)} · ` : ""}<span class="${product.stock ? "" : "stock-unavailable"}">${product.stock ? `${product.stock} disponibles` : "Agotado"}</span></p>
           <p class="product-price">${currency(product.price)}</p>
+          <button type="button" class="secondary-button" data-detail="${product.id}">Ver detalle</button>
           <label class="product-quantity">Cantidad
             <input type="number" min="1" max="${product.stock}" value="1" data-add-quantity="${product.id}" aria-label="Cantidad de ${escapeHtml(product.name)}" />
           </label>
@@ -140,7 +220,7 @@
         </article>`,
             )
             .join("")
-        : '<p class="empty-state">No se encontraron productos.</p>';
+        : `<div class="empty-state empty-state-action"><p>${escapeHtml(result.message || (hasFilters ? NOT_FOUND_MESSAGE : "No hay productos registrados en el catálogo."))}</p><button type="button" id="backToMainMenu" class="secondary-button">Volver al menú principal</button></div>`;
       setMessage(
         "storeMessage",
         `${result.total} ${productLabel} encontrado(s).`,
@@ -167,7 +247,7 @@
         </div>`,
             )
             .join("")
-        : '<p class="empty-state">Tu carrito está vacío.</p>';
+        : `<div class="empty-state empty-state-action"><p>${escapeHtml(cart.message || EMPTY_CART_MESSAGE)}</p><button type="button" class="secondary-button" data-go-catalog>Ir al catálogo</button></div>`;
       byId("cartTotal").textContent = currency(cart.total);
       byId("cartCount").textContent = cart.items.reduce(
         (sum, item) => sum + item.quantity,
@@ -191,7 +271,7 @@
             <strong>Pedido #${order.id} · ${escapeHtml(order.estado)}</strong>
             <span>${new Date(order.fecha).toLocaleString("es-CO")}</span>
             <span>${escapeHtml(order.producto)} · ${currency(order.total)}</span>
-            <span>Pago: ${escapeHtml(order.payment_status || "no_registrado")} · ${escapeHtml(order.payment_method || "sin método")}</span>
+            <span>${escapeHtml(paymentStatusLabels[order.payment_status] || "Pago no registrado")} · ${escapeHtml(paymentMethodLabels[order.payment_method] || "Sin método de pago")}</span>
           </div>
           <div>
             <button type="button" class="secondary-button" data-order-details="${order.id}">Ver detalle</button>
@@ -201,7 +281,7 @@
         </div>`,
             )
             .join("")
-        : '<p class="empty-state">Aún no tienes pedidos.</p>';
+        : `<div class="empty-state empty-state-action"><p>${NO_ORDERS_MESSAGE}</p><button type="button" class="secondary-button" data-go-catalog>Ir al catálogo</button></div>`;
     } catch (error) {
       setMessage("orderMessage", error.message, "error");
     }
@@ -234,8 +314,8 @@
     try {
       const order = await api.request(`/pedidos/${orderId}`);
       details.innerHTML = `
-        <p><strong>Método de pago:</strong> ${escapeHtml(order.payment_method || "No registrado")}</p>
-        <p><strong>Estado del pago:</strong> ${escapeHtml(order.payment_status || "no_registrado")}</p>
+        <p><strong>Método de pago:</strong> ${escapeHtml(paymentMethodLabels[order.payment_method] || "No registrado")}</p>
+        <p><strong>Estado del pago:</strong> ${escapeHtml(paymentStatusLabels[order.payment_status] || "Pago no registrado")}</p>
         ${order.paid_at ? `<p><strong>Pago confirmado:</strong> ${new Date(order.paid_at).toLocaleString("es-CO")}</p>` : ""}
         <ul>${order.items.map((item) => `
           <li>${escapeHtml(item.product_name)} × ${item.quantity} — ${currency(item.subtotal)}</li>
@@ -246,7 +326,7 @@
     }
   }
 
-  async function addToCart(productId, quantity) {
+  async function addToCart(productId, quantity, messageId = "cartMessage") {
     try {
       const result = await api.request("/cart/items", {
         method: "POST",
@@ -257,13 +337,13 @@
         }),
       });
       setMessage(
-        "cartMessage",
+        messageId,
         result.message,
         result.adjusted ? "warning" : "success",
       );
       await loadCart();
     } catch (error) {
-      setMessage("cartMessage", error.message, "error");
+      setMessage(messageId, error.message, "error");
     }
   }
 
@@ -355,6 +435,7 @@
     byId("ordersTab").classList.toggle("active", !showCart);
     byId("cartTab").setAttribute("aria-selected", String(showCart));
     byId("ordersTab").setAttribute("aria-selected", String(!showCart));
+    updateSection();
   }
 
   byId("filters").addEventListener("submit", (event) => {
@@ -363,7 +444,7 @@
     loadProducts();
   });
   byId("refreshButton").addEventListener("click", () => loadProducts());
-  byId("clearFilters").addEventListener("click", () => {
+  function resetFilters() {
     byId("search").value = "";
     byId("brandFilter").value = "";
     byId("socketFilter").value = "";
@@ -376,7 +457,8 @@
     byId("filterPanel").hidden = true;
     byId("filterToggle").setAttribute("aria-expanded", "false");
     loadProducts();
-  });
+  }
+  byId("clearFilters").addEventListener("click", resetFilters);
   byId("applyFilters").addEventListener("click", () => {
     currentPage = 1;
     loadProducts();
@@ -417,6 +499,7 @@
       "aria-expanded",
       String(!panel.hidden),
     );
+    updateSection();
   });
   byId("cartTab").addEventListener("click", () => setShoppingTab("cart"));
   byId("ordersTab").addEventListener("click", () => setShoppingTab("orders"));
@@ -425,7 +508,9 @@
     if (!shopping.contains(event.target)) {
       byId("shoppingPanel").hidden = true;
       byId("accountPanelToggle").setAttribute("aria-expanded", "false");
+      updateSection();
     }
+    if (event.target.closest("[data-go-catalog]")) goToCatalog();
     const filters = document.querySelector(".filter-dropdown");
     if (!filters.contains(event.target)) {
       byId("filterPanel").hidden = true;
@@ -438,8 +523,18 @@
     byId("accountPanelToggle").setAttribute("aria-expanded", "false");
     byId("filterPanel").hidden = true;
     byId("filterToggle").setAttribute("aria-expanded", "false");
+    updateSection();
   });
   byId("products").addEventListener("click", (event) => {
+    if (event.target.closest("#backToMainMenu")) {
+      resetFilters();
+      return;
+    }
+    const detail = event.target.closest("[data-detail]");
+    if (detail) {
+      showProductDetail(detail.dataset.detail);
+      return;
+    }
     const button = event.target.closest("[data-add]");
     if (!button) return;
     const quantity = byId("products").querySelector(
@@ -480,6 +575,26 @@
     currentPage += 1;
     loadProducts();
   });
+  byId("productDetail").addEventListener("click", (event) => {
+    const add = event.target.closest("[data-detail-add]");
+    if (!add) return;
+    addToCart(
+      add.dataset.detailAdd,
+      byId("productDetail").querySelector("[data-detail-quantity]").value,
+      "productDialogMessage",
+    );
+  });
+  byId("closeProductDialog").addEventListener("click", () => byId("productDialog").close());
+  byId("closeAccountDialog").addEventListener("click", () => byId("accountDialog").close());
+  byId("closeHelpDialog").addEventListener("click", () => byId("helpDialog").close());
+  byId("welcome").addEventListener("click", showAccount);
+  byId("helpButton").addEventListener("click", () => {
+    byId("helpDialog").showModal();
+    updateSection();
+  });
+  ["productDialog", "accountDialog", "helpDialog"].forEach((id) =>
+    byId(id).addEventListener("close", updateSection),
+  );
   byId("loadNotifications").addEventListener("click", loadNotifications);
   byId("checkoutButton").addEventListener("click", checkout);
   byId("logoutButton").addEventListener("click", logout);

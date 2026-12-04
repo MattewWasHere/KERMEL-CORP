@@ -1016,3 +1016,145 @@
     width: min(290px, calc(100vw - 28px));
   }
 }
+
+/* Sección actual, ayudas contextuales y ventanas de la tienda (SRS 4.1.2, 3.4, 7) */
+.current-section {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.current-section::before {
+  content: "› ";
+}
+
+.help-hint {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.empty-state-action {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.empty-state-action p {
+  margin: 0;
+}
+
+.product-grid .empty-state-action {
+  grid-column: 1 / -1;
+}
+
+.store-dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(84vh, 760px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 22px;
+  color: var(--text);
+  background: #0d2036;
+  box-shadow: var(--shadow);
+  font-family: Inter, sans-serif;
+}
+
+.store-dialog::backdrop {
+  background: rgba(3, 9, 16, 0.7);
+}
+
+.store-dialog .dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.store-dialog .dialog-heading h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.detail-layout {
+  display: grid;
+  grid-template-columns: minmax(120px, 190px) 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.detail-layout .product-icon {
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  font-size: 4rem;
+}
+
+.detail-layout .product-icon img {
+  max-width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+}
+
+.detail-info h3 {
+  margin: 4px 0 8px;
+}
+
+.detail-status {
+  margin: 6px 0 10px;
+  font-weight: 700;
+  color: var(--success);
+}
+
+.detail-status.stock-unavailable {
+  color: var(--error);
+}
+
+.detail-buy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.account-details {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.account-details dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.account-details dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+.help-content h3 {
+  margin: 16px 0 6px;
+  font-size: 1rem;
+  color: var(--primary);
+}
+
+.help-content p {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .current-section {
+    display: none;
+  }
+
+  .detail-layout {
+    grid-template-columns: 1fr;
+  }
+}

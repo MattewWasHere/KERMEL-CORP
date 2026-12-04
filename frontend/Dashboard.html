@@ -9,23 +9,26 @@
   <body>
     <aside>
       <h2>KERMEL CORP</h2>
-      <a href="#resumen" class="activo">Inventario</a>
-      <a href="#productos">Productos</a>
-      <a href="#categorias">Categorías</a>
-      <a href="#pedidos">Pedidos</a>
+      <a href="#resumen" class="activo">Dashboard</a>
+      <a href="#graficos">Gráficos</a>
+      <a href="#productos">Gestión de productos</a>
+      <a href="#categorias">Gestión de categorías</a>
+      <a href="#pedidos">Gestión de pedidos</a>
     </aside>
     <main class="contenido">
       <header class="barra">
         <h1>Administración <span id="estadoConexion" class="vivo"><span class="punto"></span><span id="textoConexion">Conectando…</span></span></h1>
-        <div class="controles"><button id="refreshButton" type="button">Actualizar</button><button id="togglePolling" type="button" aria-pressed="false">Pausar actualizaciones</button><button id="toggleTheme" type="button" aria-pressed="false">Activar modo oscuro</button><button id="btnCerrarSesion" type="button">Cerrar sesión</button></div>
+        <div class="controles"><button id="refreshButton" type="button">Actualizar</button><button id="togglePolling" type="button" aria-pressed="false">Pausar actualizaciones</button><button id="toggleTheme" type="button" aria-pressed="false">Activar modo oscuro</button><button id="helpButton" type="button" aria-haspopup="dialog">Ayuda</button><button id="btnCerrarSesion" type="button">Cerrar sesión</button></div>
       </header>
 
+      <div id="dashboardAlert" class="alerta-error" role="alert" hidden></div>
       <section id="resumen" class="tarjetas" aria-label="Resumen de inventario"></section>
       <section class="panel">
         <h2>Unidades disponibles por categoría</h2>
         <div id="categorySummary" class="category-summary"></div>
       </section>
-      <section class="dashboard-charts" aria-label="Gráficos del inventario">
+      <p class="help-hint">Barras: unidades disponibles por categoría. Dona: cómo se distribuyen los productos entre las categorías. Los datos se actualizan al pulsar “Actualizar”.</p>
+      <section id="graficos" class="dashboard-charts" aria-label="Gráficos del inventario">
         <article class="panel">
           <h2>Stock por categoría</h2>
           <div id="stockChart" class="bar-chart" role="img" aria-label="Gráfico de barras de unidades disponibles por categoría"></div>
@@ -39,6 +42,10 @@
 
       <section id="productos" class="panel">
         <div class="section-title"><h2>Productos</h2><p>En edición ajusta el stock total; el catálogo muestra unidades disponibles después de descontar reservas.</p></div>
+        <div id="noCategoriesNotice" class="aviso" role="status" hidden>
+          <span>No hay categorias disponibles: debe crear una categoria primero.</span>
+          <button type="button" id="goCreateCategory">Crear categoría</button>
+        </div>
         <form id="productForm" class="admin-form" novalidate>
           <input type="hidden" name="product_id" />
           <label>Nombre<input name="name" maxlength="120" required /></label>
@@ -50,7 +57,7 @@
           <label>Icono<input name="icon" maxlength="20" value="📦" /></label>
           <label>Imagen (URL)<input name="image" type="url" /></label>
           <label class="wide-field">Especificaciones (una por línea)<textarea name="specs" rows="3"></textarea></label>
-          <div class="form-actions"><button type="submit" id="saveProductButton">Crear producto</button><button type="button" class="secondary-button" id="cancelProductEdit" hidden>Cancelar edición</button></div>
+          <div class="form-actions"><button type="submit" id="saveProductButton" class="primary-action">Crear producto</button><button type="button" class="secondary-button" id="cancelProductEdit" hidden>Cancelar edición</button></div>
         </form>
         <p id="productMessage" class="feedback" aria-live="polite"></p>
         <div class="table-toolbar">
@@ -63,18 +70,19 @@
 
       <section id="categorias" class="panel">
         <h2>Categorías</h2>
+        <p class="help-hint">Cada categoría necesita un nombre único y una descripción opcional. Si cambias el nombre, se actualiza en todos sus productos.</p>
         <form id="categoryForm" class="admin-form category-form" novalidate>
           <input type="hidden" name="category_id" />
           <label>Nombre<input name="name" maxlength="80" required /></label>
           <label>Descripción<input name="description" maxlength="300" /></label>
-          <div class="form-actions"><button type="submit" id="saveCategoryButton">Crear categoría</button><button type="button" class="secondary-button" id="cancelCategoryEdit" hidden>Cancelar edición</button></div>
+          <div class="form-actions"><button type="submit" id="saveCategoryButton" class="primary-action">Crear categoría</button><button type="button" class="secondary-button" id="cancelCategoryEdit" hidden>Cancelar edición</button></div>
         </form>
         <p id="categoryMessage" class="feedback" aria-live="polite"></p>
         <div id="categoriesList" class="categories-list"></div>
       </section>
 
       <section id="pedidos" class="panel">
-        <div class="section-title"><h2>Pedidos recientes</h2><p>Los pedidos avanzan de Pendiente a Confirmado y Enviado. La entrega se confirma junto con la recepción del efectivo.</p></div>
+        <div class="section-title"><h2>Gestión de pedidos</h2><p>Los pedidos avanzan en orden: Pendiente, Confirmado, Enviado y Entregado. Al marcar Entregado se confirma también la recepción del efectivo. Solo se puede cancelar un pedido Pendiente.</p></div>
         <p id="orderMessage" class="feedback" aria-live="polite"></p>
         <div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Productos</th><th>Categoría</th><th>Total</th><th>Estado / acciones</th></tr></thead><tbody id="ordersTable"></tbody></table></div>
       </section>
@@ -86,7 +94,25 @@
       </div>
       <div id="orderDetails"></div>
     </dialog>
+    <dialog id="helpDialog" aria-labelledby="helpDialogTitle">
+      <div class="dialog-heading">
+        <h2 id="helpDialogTitle">Ayuda para administradores</h2>
+        <button id="closeHelpDialog" type="button">Cerrar</button>
+      </div>
+      <div class="help-content">
+        <h3>Leer el dashboard</h3>
+        <p>Arriba ves el total de productos, las categorías, las unidades disponibles, el valor del inventario y los productos agotados. Los gráficos muestran el stock y los productos por categoría. Puedes cambiar entre modo claro y oscuro y pausar la actualización automática de pedidos.</p>
+        <h3>Gestión de productos</h3>
+        <p>Crea un producto con nombre, marca, categoría, precio mayor que cero y stock. Para modificarlo pulsa “Editar”; el stock que editas es el total, que incluye las unidades reservadas por pedidos pendientes. “Eliminar” retira el producto del catálogo y pide confirmación.</p>
+        <h3>Gestión de categorías</h3>
+        <p>El nombre de cada categoría debe ser único. Debes crear al menos una categoría antes de registrar productos.</p>
+        <h3>Gestión de pedidos</h3>
+        <p>Cambia el estado en orden: Pendiente, Confirmado, Enviado y Entregado. No se pueden saltar estados. Confirmar descuenta el stock y cada cambio notifica al cliente. Un pedido Pendiente se puede cancelar y sus unidades vuelven al inventario.</p>
+        <h3>Soporte</h3>
+        <p>Si algo no funciona, el equipo de desarrollo de Kermel Corp atiende las solicitudes de soporte. Indica la sección y el mensaje que ves en pantalla.</p>
+      </div>
+    </dialog>
     <script src="controller/api-config.js?v=4"></script>
-    <script src="controller/DashboardController.js?v=2"></script>
+    <script src="controller/DashboardController.js?v=3"></script>
   </body>
 </html>
