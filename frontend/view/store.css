@@ -909,6 +909,11 @@
     padding: 10px 14px;
   }
 
+  .store-user {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
   .store-brand {
     gap: 7px;
     font-size: 0.83rem;
@@ -1018,7 +1023,17 @@
 }
 
 /* Sección actual, ayudas contextuales y ventanas de la tienda (SRS 4.1.2, 3.4, 7) */
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
 .current-section {
+  display: inline-block;
+  min-width: 9.5rem;
   color: var(--muted);
   font-size: 0.85rem;
   font-weight: 600;
@@ -1152,6 +1167,17 @@
 @media (max-width: 900px) {
   .current-section {
     display: none;
+  }
+
+  .shopping-menu {
+    position: static;
+  }
+
+  .shopping-panel {
+    top: calc(100% + 8px);
+    right: 14px;
+    left: 14px;
+    width: auto;
   }
 
   .detail-layout {
