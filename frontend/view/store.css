@@ -1184,3 +1184,129 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Categorías en la barra superior y panel lateral de filtros (SRS 4.1.2) */
+.header-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.header-search .search-form {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.header-search .category-dropdown {
+  flex: 0 0 auto;
+}
+
+.header-search .category-menu {
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 220px;
+}
+
+.catalog-layout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 4px;
+}
+
+.filter-sidebar {
+  position: sticky;
+  top: 140px;
+  display: grid;
+  gap: 14px;
+  margin-top: 21px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: rgba(10, 19, 31, 0.6);
+}
+
+.filter-sidebar h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.filter-sidebar label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.filter-sidebar select,
+.filter-sidebar input {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 9px;
+  font-size: 0.84rem;
+}
+
+.catalog-toolbar .filter-toggle {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .header-search {
+    flex-wrap: wrap;
+  }
+
+  .catalog-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .catalog-toolbar .filter-toggle {
+    display: inline-flex;
+  }
+
+  .filter-sidebar {
+    position: static;
+    display: none;
+    margin-top: 14px;
+  }
+
+  .filter-sidebar.open {
+    display: grid;
+  }
+}
+
+.store-header {
+  grid-template-columns: auto minmax(340px, 1fr) auto;
+  gap: clamp(12px, 2vw, 28px);
+}
+
+.header-search .category-dropdown summary {
+  max-width: 220px;
+}
+
+.header-search .category-dropdown #categoryLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Con menos de 1500 px la barra pasa a dos filas: marca y cuenta arriba,
+   categorías y búsqueda abajo, para que la búsqueda tenga espacio útil. */
+@media (max-width: 1500px) {
+  .store-header {
+    grid-template-columns: auto 1fr;
+    gap: 10px 12px;
+  }
+
+  .store-user {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .header-search {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

@@ -17,10 +17,12 @@ historial.
 ## 2. Buscar y filtrar productos
 
 - **Barra de búsqueda:** escribe el nombre del producto y pulsa *Buscar*.
-- **Menú de categorías:** elige una categoría para ver solo esos productos.
-- **Filtros:** en *Filtros* puedes filtrar por marca, precio y socket
-  (compatibilidad). Pulsa *Aplicar* para ver el resultado y *Limpiar* para
-  quitarlos.
+- **Menú de categorías:** está en la barra superior, junto a la búsqueda; elige
+  una categoría para ver solo esos productos.
+- **Panel lateral de filtros:** a la izquierda del catálogo puedes filtrar por
+  categoría, marca, compatibilidad (socket) y rango de precio. Pulsa *Aplicar*
+  para ver el resultado y *Limpiar* para quitar los filtros. En pantallas
+  pequeñas el panel se abre con el botón *Filtros*.
 - Cada tarjeta muestra imagen, nombre, marca, precio (en COP) y el estado
   **disponible** o **agotado**. Un producto agotado no se puede agregar al
   carrito.

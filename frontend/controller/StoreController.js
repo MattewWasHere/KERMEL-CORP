@@ -158,6 +158,18 @@
           `<button type="button" role="menuitem" data-category="${category.id}" class="${String(selectedCategoryId) === String(category.id) ? "selected" : ""}">${escapeHtml(category.name)}</button>`,
       ),
     ].join("");
+    byId("categoryFilter").innerHTML =
+      '<option value="">Todas las categorías</option>' +
+      categories.map(
+        (category) =>
+          `<option value="${category.id}">${escapeHtml(category.name)}</option>`,
+      ).join("");
+    byId("categoryFilter").value = String(selectedCategoryId);
+  }
+
+  function closeFilterPanel() {
+    byId("filterPanel").classList.remove("open");
+    byId("filterToggle").setAttribute("aria-expanded", "false");
   }
 
   async function loadProducts() {
@@ -452,18 +464,36 @@
     byId("maxPrice").value = "";
     selectedCategoryId = "";
     byId("categoryLabel").textContent = "Todas las categorías";
+    byId("categoryFilter").value = "";
     currentPage = 1;
     loadCategories();
-    byId("filterPanel").hidden = true;
-    byId("filterToggle").setAttribute("aria-expanded", "false");
+    closeFilterPanel();
     loadProducts();
   }
   byId("clearFilters").addEventListener("click", resetFilters);
   byId("applyFilters").addEventListener("click", () => {
     currentPage = 1;
     loadProducts();
-    byId("filterPanel").hidden = true;
-    byId("filterToggle").setAttribute("aria-expanded", "false");
+    closeFilterPanel();
+  });
+  byId("categoryFilter").addEventListener("change", (event) => {
+    selectedCategoryId = event.target.value;
+    const chosen = categories.find(
+      (category) => String(category.id) === String(selectedCategoryId),
+    );
+    byId("categoryLabel").textContent = chosen
+      ? chosen.name
+      : "Todas las categorías";
+    byId("categoryMenu")
+      .querySelectorAll("[data-category]")
+      .forEach((item) => {
+        item.classList.toggle(
+          "selected",
+          item.dataset.category === String(selectedCategoryId),
+        );
+      });
+    currentPage = 1;
+    loadProducts();
   });
   byId("brandFilter").addEventListener("change", () => {
     currentPage = 1;
@@ -484,13 +514,13 @@
       .forEach((item) => {
         item.classList.toggle("selected", item === button);
       });
+    byId("categoryFilter").value = String(selectedCategoryId);
     button.closest("details").open = false;
     loadProducts();
   });
   byId("filterToggle").addEventListener("click", () => {
-    const panel = byId("filterPanel");
-    panel.hidden = !panel.hidden;
-    byId("filterToggle").setAttribute("aria-expanded", String(!panel.hidden));
+    const open = byId("filterPanel").classList.toggle("open");
+    byId("filterToggle").setAttribute("aria-expanded", String(open));
   });
   byId("accountPanelToggle").addEventListener("click", () => {
     const panel = byId("shoppingPanel");
@@ -511,18 +541,14 @@
       updateSection();
     }
     if (event.target.closest("[data-go-catalog]")) goToCatalog();
-    const filters = document.querySelector(".filter-dropdown");
-    if (!filters.contains(event.target)) {
-      byId("filterPanel").hidden = true;
-      byId("filterToggle").setAttribute("aria-expanded", "false");
-    }
+    const categoryMenu = document.querySelector(".category-dropdown");
+    if (!categoryMenu.contains(event.target)) categoryMenu.open = false;
   });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     byId("shoppingPanel").hidden = true;
     byId("accountPanelToggle").setAttribute("aria-expanded", "false");
-    byId("filterPanel").hidden = true;
-    byId("filterToggle").setAttribute("aria-expanded", "false");
+    closeFilterPanel();
     updateSection();
   });
   byId("products").addEventListener("click", (event) => {
