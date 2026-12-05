@@ -175,3 +175,10 @@ actualizaciones de inventario no confundan disponibilidad con unidades físicas.
 Consulta la [guía de integración del frontend y el backend](./GUIA-INTEGRACION-FRONTEND-BACKEND.md)
 para ver el flujo del panel, los campos de productos, las rutas disponibles y
 las reglas del inventario y los pedidos.
+
+## Documentación
+
+- [Manual de usuario (cliente)](./docs/MANUAL-USUARIO.md)
+- [Manual del administrador](./docs/MANUAL-ADMINISTRADOR.md)
+- [Documentación técnica](./docs/DOCUMENTACION-TECNICA.md): endpoints, JSON de
+  productos, modelo de datos e instalación.
