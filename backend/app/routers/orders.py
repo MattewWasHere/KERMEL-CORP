@@ -14,7 +14,10 @@ router = APIRouter(prefix="/api/pedidos", tags=["pedidos"])
 NEXT_STATUS = {
     "Pendiente": "Confirmado",
     "Confirmado": "Enviado",
+    "Enviado": "Entregado",
 }
+
+EMPTY_CART_MESSAGE = "El carrito de compras está vacio"
 
 
 def serialize_order(order: sqlite3.Row) -> dict[str, object]:
@@ -81,8 +84,34 @@ def create_order(
     data: CreateOrderRequest,
     user: Annotated[dict[str, object], Depends(get_current_user)],
 ) -> dict[str, object]:
-    user_id = int(user["id"])
     now = datetime.now(timezone.utc).isoformat()
+    try:
+        return _place_order(data, user, now)
+    except HTTPException as error:
+        # RN08: si el pedido se rechaza por stock, se notifica al cliente
+        # para que modifique su carrito de compras.
+        if error.status_code == 409:
+            _notify(int(user["id"]), str(error.detail), now)
+        raise
+
+
+def _notify(user_id: int, message: str, created_at: str) -> None:
+    with database.get_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO notifications (user_id, order_id, message, created_at)
+            VALUES (?, NULL, ?, ?)
+            """,
+            (user_id, message, created_at),
+        )
+
+
+def _place_order(
+    data: CreateOrderRequest,
+    user: dict[str, object],
+    now: str,
+) -> dict[str, object]:
+    user_id = int(user["id"])
 
     with database.get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
@@ -103,13 +132,16 @@ def create_order(
         ).fetchall()
 
         if not items:
-            raise HTTPException(status_code=400, detail="El carrito está vacío.")
+            raise HTTPException(status_code=400, detail=EMPTY_CART_MESSAGE)
 
         for item in items:
             if item["quantity"] > item["available"]:
                 raise HTTPException(
                     status_code=409,
-                    detail=f"Stock insuficiente para {item['name']}.",
+                    detail=(
+                        f"Stock insuficiente para {item['name']}. "
+                        "Modifica tu carrito de compras."
+                    ),
                 )
 
         total = sum(item["price"] * item["quantity"] for item in items)
@@ -249,26 +281,17 @@ def update_order_status(
         if order is None:
             raise HTTPException(status_code=404, detail="Pedido no encontrado.")
 
-        is_legacy_delivery = (
-            order["estado"] == "Enviado"
-            and data.estado == "Entregado"
-            and order["payment_method"] is None
-            and order["payment_status"] == "no_registrado"
-        )
-        if (
-            data.estado != NEXT_STATUS.get(order["estado"])
-            and not is_legacy_delivery
-        ):
-            detail = (
-                "Confirma la recepción del efectivo y la entrega mediante "
-                "la acción de entrega y cobro."
-                if order["estado"] == "Enviado"
-                and data.estado == "Entregado"
-                else f"Transición no permitida desde {order['estado']}."
-            )
+        expected = NEXT_STATUS.get(order["estado"])
+        if data.estado != expected:
             raise HTTPException(
                 status_code=409,
-                detail=detail,
+                detail=(
+                    "Transición no permitida: el pedido "
+                    f"{order['estado'].lower()} solo puede pasar a "
+                    f"{expected}."
+                    if expected
+                    else f"Transición no permitida desde {order['estado']}."
+                ),
             )
 
         if order["estado"] == "Pendiente":
@@ -311,10 +334,25 @@ def update_order_status(
                     (item["quantity"], item["quantity"], item["product_id"]),
                 )
 
-        connection.execute(
-            "UPDATE orders SET estado = ? WHERE id = ?",
-            (data.estado, order_id),
-        )
+        if (
+            data.estado == "Entregado"
+            and order["payment_method"] == "efectivo_contra_entrega"
+            and order["payment_status"] == "pendiente"
+        ):
+            # Pago contra entrega: al entregarse el pedido se registra el cobro.
+            connection.execute(
+                """
+                UPDATE orders
+                SET estado = ?, payment_status = 'pagado', paid_at = ?
+                WHERE id = ?
+                """,
+                (data.estado, now, order_id),
+            )
+        else:
+            connection.execute(
+                "UPDATE orders SET estado = ? WHERE id = ?",
+                (data.estado, order_id),
+            )
         connection.execute(
             """
             INSERT INTO notifications (

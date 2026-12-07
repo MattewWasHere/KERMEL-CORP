@@ -80,8 +80,14 @@ def initialize_products() -> None:
             return
 
         if PRODUCTS_PATH.exists():
-            with PRODUCTS_PATH.open(encoding="utf-8") as products_file:
-                products = json.load(products_file)
+            try:
+                with PRODUCTS_PATH.open(encoding="utf-8") as products_file:
+                    products = json.load(products_file)
+            except (OSError, ValueError) as error:
+                raise RuntimeError(
+                    "No fue posible leer el archivo de productos "
+                    f"{PRODUCTS_PATH.name}: {error}"
+                ) from error
         else:
             products = _build_seed()
 
