@@ -100,9 +100,15 @@ py -m http.server 5500 --directory frontend
 Deja también esta terminal abierta. Abre <http://127.0.0.1:5500> en el
 navegador; la página de inicio de sesión es `index.html`. Los clientes llegan
 a la tienda (`store.html`) tras iniciar sesión; los administradores llegan al
-panel de gestión (`Dashboard.html`). También puedes abrir `register.html` o
-`admin.html` en la misma dirección, por ejemplo
-<http://127.0.0.1:5500/register.html>.
+panel de gestión (`Dashboard.html`).
+
+| Página | Uso |
+| --- | --- |
+| `index.html` | Inicio de sesión para clientes y administradores. |
+| `register.html` | Registro público; siempre crea cuentas de cliente. |
+| `admin.html` | Inicio de sesión exclusivo para administradores: rechaza las cuentas de cliente. No hay enlace hacia ella; ábrela escribiendo la dirección, por ejemplo <http://127.0.0.1:5500/admin.html>. |
+| `store.html` | Tienda del cliente. |
+| `Dashboard.html` | Panel de gestión del administrador. |
 
 No abras los archivos HTML directamente con `file://`: el frontend necesita un
 origen HTTP para comunicarse correctamente con la API.
@@ -143,6 +149,49 @@ $env:KERMEL_ALLOWED_ORIGINS = "http://127.0.0.1:3000,http://localhost:3000"
 
 Después, inicia o reinicia la API desde esa misma terminal.
 
+`KERMEL_ALLOWED_ORIGINS` reemplaza la lista por defecto; no se suma a ella. En
+el ejemplo anterior, los puertos `5500` y `5501` dejan de estar permitidos. Si
+quieres seguir usándolos, inclúyelos también en la variable, separados por
+comas.
+
+## Variables de entorno
+
+Todas son opcionales. Defínelas en la terminal de la API antes de iniciarla,
+igual que `KERMEL_ALLOWED_ORIGINS`.
+
+| Variable | Valor por defecto | Uso |
+| --- | --- | --- |
+| `KERMEL_ALLOWED_ORIGINS` | Puertos `5500` y `5501` en `localhost` y `127.0.0.1` | Orígenes del frontend que pueden llamar a la API (CORS), separados por comas. |
+| `KERMEL_COOKIE_SECURE` | `false` | Con `true`, la cookie de sesión solo se envía por HTTPS. Actívala cuando sirvas la aplicación con HTTPS. |
+| `KERMEL_HEALTHCHECK_SECONDS` | `300` | Cada cuántos segundos la API comprueba automáticamente la base de datos. El resultado se registra en el log de la terminal de la API. |
+
+## Crear una cuenta de administrador
+
+La API no crea ningún administrador al iniciar y el registro público solo crea
+clientes. Para obtener un administrador:
+
+1. Con la API en marcha, registra la cuenta en `register.html`.
+2. Detén la API (`Ctrl+C`) y, desde la raíz del proyecto, cambia el rol de esa
+   cuenta. Sustituye el correo del ejemplo por el que registraste.
+
+   **Linux o macOS:**
+
+   ```bash
+   .venv/bin/python -c "import sqlite3; c = sqlite3.connect('backend/data/kermel.db'); n = c.execute(\"UPDATE users SET role = 'admin' WHERE email = 'admin@ejemplo.com'\").rowcount; c.commit(); print(n, 'cuenta(s) actualizada(s)')"
+   ```
+
+   **Windows PowerShell:**
+
+   ```powershell
+   .\.venv\Scripts\python.exe -c "import sqlite3; c = sqlite3.connect('backend/data/kermel.db'); n = c.execute(\"UPDATE users SET role = 'admin' WHERE email = 'admin@ejemplo.com'\").rowcount; c.commit(); print(n, 'cuenta(s) actualizada(s)')"
+   ```
+
+   Si el comando muestra `0 cuenta(s) actualizada(s)`, el correo no coincide
+   con ninguna cuenta registrada.
+3. Vuelve a iniciar la API y entra con esa cuenta en `index.html` o
+   `admin.html`. Si ya tenías la sesión abierta, cierra sesión y entra de
+   nuevo para llegar al panel.
+
 ## Pruebas
 
 Las pruebas del backend usan pytest. Instala las dependencias de desarrollo y
@@ -181,10 +230,12 @@ frontend/
 ```
 
 La tienda conecta el catálogo, filtros, carrito, checkout, pedidos y
-notificaciones de la API. El panel administrativo gestiona inventario,
+notificaciones de la API. El único método de pago es efectivo contra entrega:
+el pedido queda con el pago pendiente hasta que el administrador cambia su
+estado a `Entregado`, y en ese momento se registra el cobro. El panel administrativo gestiona inventario,
 productos, categorías y estados de pedidos. El registro público crea cuentas
-de cliente; las cuentas con rol `admin` deben ser aprovisionadas por el
-administrador del sistema y no se pueden crear desde el formulario público.
+de cliente; las cuentas con rol `admin` no se pueden crear desde el
+formulario público (consulta [Crear una cuenta de administrador](#crear-una-cuenta-de-administrador)).
 El catálogo administrativo usa `GET /api/products/admin`, que requiere sesión
 de administrador y devuelve el stock total y el reservado para que las
 actualizaciones de inventario no confundan disponibilidad con unidades físicas.
