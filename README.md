@@ -10,11 +10,12 @@ separado en desarrollo.
 - **Base de datos:** SQLite. La API la inicializa y usa
   `backend/data/kermel.db` para guardar los datos.
 - **Frontend:** HTML, CSS y JavaScript sin framework ni proceso de compilación.
-- **Gráficos:** Chart.js 4.4.1, cargado desde jsDelivr en la página del panel.
+- **Gráficos:** dibujados con HTML y CSS en el panel, sin librerías externas.
 - **Tipografía:** Inter, cargada desde Google Fonts.
 
-No se necesita Node.js ni npm para ejecutar el frontend. Para cargar Chart.js y
-Google Fonts en el navegador sí se necesita conexión a internet.
+No se necesita Node.js ni npm para ejecutar el frontend. Para cargar la
+tipografía desde Google Fonts sí se necesita conexión a internet; sin ella, la
+aplicación funciona con la fuente del sistema.
 
 ## Requisitos
 
@@ -44,18 +45,11 @@ py -m venv .venv
 
 Si ya existe el entorno `.venv`, no hace falta volver a crearlo: instala o
 actualiza las dependencias con el comando de `pip`.
-En Linux, también puedes omitir la configuración manual y ejecutar `./start.sh`;
-el script crea el entorno e instala las dependencias que falten.
 
 ## Iniciar la aplicación
 
-
-
-### Inicio manual
-
-Si prefieres arrancar los servicios por separado, sigue estos pasos. Necesitas
-dos terminales abiertas en la raíz del proyecto: una para la API y otra para el
-frontend.
+La API y el frontend se inician por separado. Necesitas dos terminales abiertas
+en la raíz del proyecto: una para la API y otra para el frontend.
 
 ### 1. Iniciar la API
 
@@ -149,13 +143,36 @@ $env:KERMEL_ALLOWED_ORIGINS = "http://127.0.0.1:3000,http://localhost:3000"
 
 Después, inicia o reinicia la API desde esa misma terminal.
 
+## Pruebas
+
+Las pruebas del backend usan pytest. Instala las dependencias de desarrollo y
+ejecútalas desde la carpeta `backend/`.
+
+**Linux o macOS:**
+
+```bash
+.venv/bin/python -m pip install -r backend/requirements-dev.txt
+cd backend
+../.venv/bin/python -m pytest -q
+```
+
+**Windows PowerShell:**
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
+cd backend
+..\.venv\Scripts\python.exe -m pytest -q
+```
+
 ## Estructura principal
 
 ```text
 backend/
   app/                 API FastAPI, rutas y lógica de la aplicación
   data/                Base SQLite y catálogo inicial
+  tests/               Pruebas de la API con pytest
   requirements.txt     Dependencias del backend
+  requirements-dev.txt Dependencias para ejecutar las pruebas
 frontend/
   controller/          Controladores y configuración de la API
   model/               Modelos del frontend

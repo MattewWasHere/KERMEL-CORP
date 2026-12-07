@@ -3,7 +3,8 @@
 API FastAPI con SQLite. La base de datos se crea automáticamente en
 `backend/data/kermel.db` al iniciar el servidor.
 
-consulta el [README principal](../README.md). Los comandos de esta página
+Para instalar el proyecto e iniciar el frontend y la API en Windows, Linux o
+macOS, consulta el [README principal](../README.md). Los comandos de esta página
 sirven para trabajar únicamente con la API o ejecutar sus pruebas.
 
 ## Iniciar solo la API
